@@ -8,6 +8,7 @@ def _shift_byte(value: int, shift: int) -> int:
 
 
 def _encrypt_bytes(plaintext: bytes, key: int, iv: int) -> bytes:
+    """平文のバイト列を暗号化する。iv には 0〜255 の整数を指定する。"""
     prev = iv
     result = bytearray()
     for byte in plaintext:
@@ -18,6 +19,7 @@ def _encrypt_bytes(plaintext: bytes, key: int, iv: int) -> bytes:
 
 
 def _decrypt_bytes(ciphertext: bytes, key: int, iv: int) -> bytes:
+    """暗号文のバイト列を復号する。iv には 0〜255 の整数を指定する。"""
     prev = iv
     result = bytearray()
     for byte in ciphertext:
