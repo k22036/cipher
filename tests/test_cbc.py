@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import call, patch
 from src import Caesar, cbc
 
 import random, string
@@ -28,9 +29,11 @@ class TestCBC(unittest.TestCase):
                 self.assertEqual(restored, values)
 
     def test_cbc_chains_ciphertext_before_shifting(self):
-        """既知の暗号文を使い、XOR とシフトの順序や暗号文の連鎖を確認する。"""
-        cipher = bytes.fromhex("55 21 6c")
-        self.assertEqual(cbc.encrypt("ABC", 10), cipher)
+        """既知の暗号文を使い、保存形式と XOR・シフトの順序、暗号文の連鎖を確認する。"""
+        # 暗号文本体の長さ 3（8 バイトのビッグエンディアン）、IV、暗号文本体の順。
+        cipher = bytes.fromhex("00 00 00 00 00 00 00 03 0a 55 21 6c")
+        with patch("src.cbc.secrets.token_bytes", return_value=b"\x0a"):
+            self.assertEqual(cbc.encrypt("ABC", 10), cipher)
         self.assertEqual(cbc.decrypt(cipher, 10), "ABC")
 
     def test_cbc_with_explicit_iv_matches_hand_calculated_bytes(self):
@@ -46,14 +49,44 @@ class TestCBC(unittest.TestCase):
         self.assertEqual(cbc._encrypt_bytes(plaintext, key, iv), ciphertext)
         self.assertEqual(cbc._decrypt_bytes(ciphertext, key, iv), plaintext)
 
+    def test_encrypt_generates_an_iv_for_each_call(self):
+        """暗号化ごとの IV 生成と、異なる IV による暗号文本体の変化および復元を確認する。"""
+        text = "ABC"
+        key = 10
+        with patch("src.cbc.secrets.token_bytes", side_effect=[b"\x00", b"\xbf"]) as token_bytes:
+            first = cbc.encrypt(text, key)
+            second = cbc.encrypt(text, key)
+
+        self.assertEqual(token_bytes.call_args_list, [call(1), call(1)])
+        self.assertEqual(first[8], 0x00)
+        self.assertEqual(second[8], 0xBF)
+        self.assertNotEqual(first[9:], second[9:])
+        self.assertEqual(cbc.decrypt(first, key), text)
+        self.assertEqual(cbc.decrypt(second, key), text)
+
+    def test_decrypt_rejects_missing_iv_and_length_mismatches(self):
+        """IV が欠けている入力や、宣言された長さと実際のバイト数が異なる入力を拒否することを確認する。"""
+        length = bytes.fromhex("00 00 00 00 00 00 00 03")
+        ciphertext = bytes.fromhex("55 21 6c")
+        for label, cipher in (
+            ("空の入力", b""),
+            ("空の平文で IV が欠落", bytes(8)),
+            ("暗号文本体があり IV が欠落", length + ciphertext),
+            ("IV が 2 バイト", length + b"\x0a\x0b" + ciphertext),
+            ("暗号文本体が途中で切れている", length + b"\x0a" + ciphertext[:-1]),
+        ):
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(ValueError, "CBC header|CBC ciphertext length"):
+                    cbc.decrypt(cipher, 10)
+
     def test_utf8_round_trip(self):
-        """全ての鍵で、空文字や多バイト文字を含む平文の復元と暗号文の型・長さを確認する。"""
+        """空文字や多バイト文字を全ての鍵で復元し、長さ情報と IV を含むバイト列を確認する。"""
         for text in ("", " ", "n", "Hello, World! 123", "日本語と絵文字🙂"):
             for key in range(1, 27):
                 with self.subTest(text=text, key=key):
                     cipher = cbc.encrypt(text, key)
                     self.assertIsInstance(cipher, bytes)
-                    self.assertEqual(len(cipher), len(text.encode("utf-8")))
+                    self.assertEqual(len(cipher), 9 + len(text.encode("utf-8")))
                     self.assertEqual(cbc.decrypt(cipher, key), text)
 
 

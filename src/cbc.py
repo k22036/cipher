@@ -1,5 +1,13 @@
+import secrets
+from struct import Struct
+
+
 # パラメータ
 key = 10  # 1 - 26 の範囲で指定
+
+# 保存時は [暗号文本体の長さ（8 バイト、ビッグエンディアン）][IV（1 バイト）][暗号文本体] の順に並べる。
+# 復号時はヘッダーの後ろに残るバイト数を記録した長さと照合し、欠落や余分なバイトを検出する。
+_HEADER = Struct(">QB")
 
 
 def _shift_byte(value: int, shift: int) -> int:
@@ -30,17 +38,28 @@ def _decrypt_bytes(ciphertext: bytes, key: int, iv: int) -> bytes:
 
 
 def encrypt(text: str, key: int) -> bytes:
-    """平文を UTF-8 に変換し、暗号文をバイト列で返す。"""
-    # 教材用の初期化ベクトルには鍵の値を使う。
-    return _encrypt_bytes(text.encode("utf-8"), key, iv=key)
+    """平文を UTF-8 に変換して暗号化し、長さ情報と IV を付けて返す。"""
+    plaintext = text.encode("utf-8")
+    # この実装のブロック長に合わせ、暗号化ごとに 1 バイトの IV を生成する。
+    iv = secrets.token_bytes(1)[0]
+    ciphertext = _encrypt_bytes(plaintext, key, iv)
+    return _HEADER.pack(len(ciphertext), iv) + ciphertext
 
 
 def decrypt(text: bytes, key: int) -> str:
-    """暗号文を復号し、復元したバイト列を UTF-8 の文字列に戻す。
+    """先頭の長さ情報と IV を読み取り、暗号文本体を UTF-8 の文字列に戻す。
 
+    ヘッダーが欠けている場合や、暗号文本体の長さが一致しない場合は ValueError を送出する。
     復元したバイト列が有効な UTF-8 でない場合は UnicodeDecodeError を送出する。
     """
-    return _decrypt_bytes(text, key, iv=key).decode("utf-8")
+    if len(text) < _HEADER.size:
+        raise ValueError("CBC header is incomplete")
+
+    length, iv = _HEADER.unpack_from(text)
+    if len(text) - _HEADER.size != length:
+        raise ValueError("CBC ciphertext length does not match the header")
+
+    return _decrypt_bytes(text[_HEADER.size:], key, iv).decode("utf-8")
 
 
 if __name__ == "__main__":
