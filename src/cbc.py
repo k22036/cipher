@@ -20,7 +20,10 @@ def encrypt(text: str, key: int) -> bytes:
 
 
 def decrypt(text: bytes, key: int) -> str:
-    """暗号文を復号し、復元したバイト列を UTF-8 の文字列に戻す。"""
+    """暗号文を復号し、復元したバイト列を UTF-8 の文字列に戻す。
+
+    復元したバイト列が有効な UTF-8 でない場合は UnicodeDecodeError を送出する。
+    """
     vector = key
     result = bytearray()
     for byte in text:
