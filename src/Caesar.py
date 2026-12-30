@@ -1,23 +1,22 @@
 def encrypt(text, shift):
-    result = ""
-    for i in range(len(text)):
-        char = text[i]
-        if char.isupper():
-            result += chr((ord(char) + shift - 65) % 26 + 65)
+    """ASCII 英字だけをシフトし、対象外の文字はそのまま残す。"""
+    result = []
+    for char in text:
+        if "A" <= char <= "Z":
+            base = ord("A")
+        elif "a" <= char <= "z":
+            base = ord("a")
         else:
-            result += chr((ord(char) + shift - 97) % 26 + 97)
-    return result
+            result.append(char)
+            continue
+        # A または a を起点とする位置に直し、26 文字の範囲で折り返す。
+        result.append(chr((ord(char) - base + shift) % 26 + base))
+    return "".join(result)
 
 
 def decrypt(text, shift):
-    result = ""
-    for c in text:
-        char = c
-        if char.isupper():
-            result += chr((ord(char) - shift - 65) % 26 + 65)
-        else:
-            result += chr((ord(char) - shift - 97) % 26 + 97)
-    return result
+    """暗号化と逆方向に同じ文字数だけシフトする。"""
+    return encrypt(text, -shift)
 
 
 if __name__ == "__main__":
