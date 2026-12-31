@@ -18,6 +18,23 @@ class TestCBC(unittest.TestCase):
             key = random.randint(1, 26)
             self.assertEqual(text, cbc.decrypt(cbc.encrypt(text, key), key))
 
+    def test_encrypt_and_decrypt_reject_invalid_keys(self):
+        """範囲外の鍵と整数以外の鍵を、暗号化と復号の両方で拒否する。"""
+        text = "ABC"
+        ciphertext = cbc.encrypt(text, 10)
+        for operation, data in ((cbc.encrypt, text), (cbc.decrypt, ciphertext)):
+            for key in (-1, 0, 27, 1.0, "1", True, False, None):
+                with self.subTest(operation=operation.__name__, key=key):
+                    with self.assertRaisesRegex(ValueError, "^CBC key must be an integer between 1 and 26$"):
+                        operation(data, key)
+
+    def test_key_validation_precedes_input_processing(self):
+        """UTF-8 に変換できない平文やヘッダーのない暗号文でも、先に鍵を検証する。"""
+        for operation, data in ((cbc.encrypt, "\ud800"), (cbc.decrypt, b"")):
+            with self.subTest(operation=operation.__name__):
+                with self.assertRaisesRegex(ValueError, "^CBC key must be an integer between 1 and 26$"):
+                    operation(data, 0)
+
     def test_shift_round_trip_for_every_byte_and_key(self):
         """鍵 1〜26 のそれぞれで、全 256 バイト値の折り返しと復元を確認する。"""
         values = bytes(range(256))

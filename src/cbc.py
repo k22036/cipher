@@ -10,6 +10,11 @@ key = 10  # 1 - 26 の範囲で指定
 _HEADER = Struct(">QB")
 
 
+def _validate_key(key: int) -> None:
+    if isinstance(key, bool) or not isinstance(key, int) or not 1 <= key <= 26:
+        raise ValueError("CBC key must be an integer between 1 and 26")
+
+
 def _shift_byte(value: int, shift: int) -> int:
     # XOR の結果は 0〜255 のどの値にもなり得るため、256 を法としてシフトする。
     return (value + shift) % 256
@@ -38,7 +43,11 @@ def _decrypt_bytes(ciphertext: bytes, key: int, iv: int) -> bytes:
 
 
 def encrypt(text: str, key: int) -> bytes:
-    """平文を UTF-8 に変換して暗号化し、長さ情報と IV を付けて返す。"""
+    """平文を UTF-8 に変換して暗号化し、長さ情報と IV を付けて返す。
+
+    鍵が 1〜26 の整数でない場合は ValueError を送出する。
+    """
+    _validate_key(key)
     plaintext = text.encode("utf-8")
     # この実装のブロック長に合わせ、暗号化ごとに 1 バイトの IV を生成する。
     iv = secrets.token_bytes(1)[0]
@@ -49,9 +58,11 @@ def encrypt(text: str, key: int) -> bytes:
 def decrypt(text: bytes, key: int) -> str:
     """先頭の長さ情報と IV を読み取り、暗号文本体を UTF-8 の文字列に戻す。
 
-    ヘッダーが欠けている場合や、暗号文本体の長さが一致しない場合は ValueError を送出する。
+    鍵が 1〜26 の整数でない場合や、ヘッダーが欠けている場合、暗号文本体の長さが一致しない場合は
+    ValueError を送出する。
     復元したバイト列が有効な UTF-8 でない場合は UnicodeDecodeError を送出する。
     """
+    _validate_key(key)
     if len(text) < _HEADER.size:
         raise ValueError("CBC header is incomplete")
 
