@@ -1,4 +1,5 @@
 import secrets
+from base64 import b64decode, b64encode
 from struct import Struct
 
 
@@ -78,6 +79,7 @@ if __name__ == "__main__":
     print("Text  : " + text)
     print("Key   : " + str(key))
     cipher = encrypt(text, key)
-    print("Cipher: " + cipher.hex())
-    decrypted_text = decrypt(cipher, key)
+    encoded_cipher = b64encode(cipher).decode("ascii")
+    print("Cipher: " + encoded_cipher)
+    decrypted_text = decrypt(b64decode(encoded_cipher, validate=True), key)
     print("Decrypted Text: " + decrypted_text)

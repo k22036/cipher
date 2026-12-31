@@ -1,4 +1,8 @@
+import runpy
 import unittest
+from base64 import b64decode
+from contextlib import redirect_stdout
+from io import StringIO
 from unittest.mock import call, patch
 from src import Caesar, cbc
 
@@ -105,6 +109,22 @@ class TestCBC(unittest.TestCase):
                     self.assertIsInstance(cipher, bytes)
                     self.assertEqual(len(cipher), 9 + len(text.encode("utf-8")))
                     self.assertEqual(cbc.decrypt(cipher, key), text)
+
+    def test_sample_displays_base64_and_restores_plaintext(self):
+        """制御文字を含む保存データがサンプルに1行で表示され、復号できることを確認する。"""
+        output = StringIO()
+        # 暗号文本体が 10 バイトなので、長さフィールドに NUL と改行が入る。IV はタブで固定する。
+        with patch("secrets.token_bytes", return_value=b"\t"):
+            expected = cbc.encrypt("HelloWorld", 10)
+            with redirect_stdout(output):
+                runpy.run_path(cbc.__file__, run_name="__main__")
+
+        lines = output.getvalue().splitlines()
+        self.assertEqual(len(lines), 4)
+        label, encoded = lines[2].split(": ", 1)
+        self.assertEqual(label, "Cipher")
+        self.assertEqual(b64decode(encoded, validate=True), expected)
+        self.assertEqual(lines[3], "Decrypted Text: HelloWorld")
 
 
 class TestCaesar(unittest.TestCase):
