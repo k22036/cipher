@@ -9,6 +9,10 @@ from src import Caesar, cbc
 import random, string
 
 
+# 平文 AB、鍵 10 の固定値。長さ 2（8 バイトのビッグエンディアン）、IV a5、暗号文本体 ee b6 の順。
+AB_CIPHERTEXT = bytes.fromhex("00 00 00 00 00 00 00 02 a5 ee b6")
+
+
 def random_str(n):
     randlst = [random.choice(string.ascii_letters) for i in range(n)]
     return ''.join(randlst)
@@ -49,13 +53,16 @@ class TestCBC(unittest.TestCase):
                 self.assertEqual(shifted, values[key:] + values[:key])
                 self.assertEqual(restored, values)
 
-    def test_cbc_chains_ciphertext_before_shifting(self):
-        """既知の暗号文を使い、保存形式と XOR・シフトの順序、暗号文の連鎖を確認する。"""
-        # 暗号文本体の長さ 3（8 バイトのビッグエンディアン）、IV、暗号文本体の順。
-        cipher = bytes.fromhex("00 00 00 00 00 00 00 03 0a 55 21 6c")
-        with patch("src.cbc.secrets.token_bytes", return_value=b"\x0a"):
-            self.assertEqual(cbc.encrypt("ABC", 10), cipher)
-        self.assertEqual(cbc.decrypt(cipher, 10), "ABC")
+    def test_encrypt_matches_fixed_ciphertext(self):
+        """固定した平文・鍵・IV から期待する保存データが得られることを確認する。"""
+        with patch("src.cbc.secrets.token_bytes", return_value=b"\xa5"):
+            ciphertext = cbc.encrypt("AB", 10)
+
+        self.assertEqual(ciphertext, AB_CIPHERTEXT)
+
+    def test_decrypt_matches_fixed_plaintext(self):
+        """固定の暗号文と鍵から期待する平文が得られることを確認する。"""
+        self.assertEqual(cbc.decrypt(AB_CIPHERTEXT, 10), "AB")
 
     def test_cbc_with_explicit_iv_matches_hand_calculated_bytes(self):
         """初回は IV、2 バイト目以降は直前の暗号文で XOR することを双方向で確認する。"""
